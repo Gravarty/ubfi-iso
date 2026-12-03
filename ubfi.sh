@@ -11,7 +11,7 @@
 # ## Sonst erkennt der eingebaute Updater keine neue       ##
 # ## Version. Format: Punktzahl, in doppelten "".          ##
 # ##########################################################
-ubfiversion="0.15"
+ubfiversion="0.16"
 
 apptitle="Ubuntu Fast Install (ubfi)"
 MOUNTPOINT="/mnt"
@@ -1957,7 +1957,6 @@ pkg_programmes() {
     options+=("thunderbird"      "Thunderbird (ohne Snap, Mozilla PPA)" on)
     options+=("google-chrome"    "Google Chrome (Google Repo)" off)
     options+=("google-earth"     "Google Earth Pro (Google Repo)" off)
-    options+=("spotify"          "Spotify (Spotify Repo)" off)
 
     local sel
     sel=$(dialog --backtitle "$apptitle" --title "$T_PKG_PROGRAMMES" \
@@ -2009,27 +2008,23 @@ EOF
         fi
     fi
 
-    # Externe Repos (Chrome, Earth, Spotify) — einmaliger Bestätigungs-Dialog
-    local want_chrome=0 want_earth=0 want_spotify=0
+    # Externe Repos (Chrome, Earth) — einmaliger Bestätigungs-Dialog
+    local want_chrome=0 want_earth=0
     echo "$sel" | grep -q "google-chrome" && want_chrome=1
     echo "$sel" | grep -q "google-earth"  && want_earth=1
-    echo "$sel" | grep -q "spotify"       && want_spotify=1
 
-    if [ "$want_chrome" = "1" ] || [ "$want_earth" = "1" ] || [ "$want_spotify" = "1" ]; then
+    if [ "$want_chrome" = "1" ] || [ "$want_earth" = "1" ]; then
         local extrepo_list=""
         [ "$want_chrome"  = "1" ] && extrepo_list="${extrepo_list}- Google Chrome (dl.google.com)\n"
         [ "$want_earth"   = "1" ] && extrepo_list="${extrepo_list}- Google Earth Pro (dl.google.com)\n"
-        [ "$want_spotify" = "1" ] && extrepo_list="${extrepo_list}- Spotify (repository.spotify.com)\n"
 
         dialog --backtitle "$apptitle" --title "$T_EXTREPO_TITLE" \
             --yesno "$(printf "$T_EXTREPO_CONFIRM" "$extrepo_list")" 0 0
         if [ "$?" = "0" ]; then
-            echo "==> Stelle sicher dass curl und wget verfügbar sind..."
-            chroot /mnt apt-get install -y curl wget
-            if [ "$want_chrome" = "1" ] || [ "$want_earth" = "1" ]; then
-                echo "==> Füge Google Signing Key hinzu..."
-                chroot /mnt /bin/bash -c "wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | tee /etc/apt/trusted.gpg.d/google.asc >/dev/null"
-            fi
+            echo "==> Stelle sicher dass wget verfügbar ist..."
+            chroot /mnt apt-get install -y wget
+            echo "==> Füge Google Signing Key hinzu..."
+            chroot /mnt /bin/bash -c "wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | tee /etc/apt/trusted.gpg.d/google.asc >/dev/null"
             if [ "$want_chrome" = "1" ]; then
                 echo "==> Füge Google Chrome Repo hinzu..."
                 echo "deb [arch=amd64] https://dl.google.com/linux/chrome/deb/ stable main" > /mnt/etc/apt/sources.list.d/google-chrome.list
@@ -2043,16 +2038,6 @@ EOF
                 echo "==> Installiere Google Earth Pro..."
                 chroot /mnt apt update
                 chroot /mnt apt install -y xdg-utils google-earth-pro-stable
-            fi
-            if [ "$want_spotify" = "1" ]; then
-                echo "==> Füge Spotify Signing Key hinzu..."
-                mkdir -p /mnt/etc/apt/keyrings
-                chroot /mnt /bin/bash -c "curl -sS https://download.spotify.com/debian/pubkey_C85668DF69375001.gpg | gpg --dearmor --yes -o /etc/apt/keyrings/spotify.gpg"
-                echo "==> Füge Spotify Repo hinzu..."
-                echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/spotify.gpg] https://repository.spotify.com stable non-free" > /mnt/etc/apt/sources.list.d/spotify.list
-                echo "==> Installiere Spotify..."
-                chroot /mnt apt-get update
-                chroot /mnt apt-get install -y spotify-client
             fi
         fi
     fi
