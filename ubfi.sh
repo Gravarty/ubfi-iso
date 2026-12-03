@@ -11,7 +11,7 @@
 # ## Sonst erkennt der eingebaute Updater keine neue       ##
 # ## Version. Format: Punktzahl, in doppelten "".          ##
 # ##########################################################
-ubfiversion="0.13"
+ubfiversion="0.14"
 
 apptitle="Ubuntu Fast Install (ubfi)"
 MOUNTPOINT="/mnt"
@@ -255,7 +255,7 @@ Fortfahren?"
         T_FW="Firmware"
         T_FW_DESC="Nicht benötigte Firmware entfernen"
         T_FW_TITLE="Firmware (Hardware-Erkennung)"
-        T_FW_TEXT="Markiert = behalten. Vorauswahl per Hardware-Erkennung.\nNur für Geräte, deren Hardware sich nicht ändert!"
+        T_FW_TEXT="Markiert = entfernen. Vorauswahl per Hardware-Erkennung.\nNur für Geräte, deren Hardware sich nicht ändert!"
         T_FW_DETECTED="erkannt"
         T_FW_ALWAYS="immer behalten"
         T_FW_CONFIRM="Folgende Firmware-Pakete werden entfernt:\n\n%s\nFortfahren?"
@@ -489,7 +489,7 @@ Continue?"
         T_FW="Firmware"
         T_FW_DESC="Remove unneeded firmware"
         T_FW_TITLE="Firmware (hardware detection)"
-        T_FW_TEXT="Checked = keep. Preselected by hardware detection.\nOnly for machines whose hardware never changes!"
+        T_FW_TEXT="Checked = remove. Preselected by hardware detection.\nOnly for machines whose hardware never changes!"
         T_FW_DETECTED="detected"
         T_FW_ALWAYS="always keep"
         T_FW_CONFIRM="The following firmware packages will be removed:\n\n%s\nContinue?"
@@ -1765,11 +1765,11 @@ pkg_firmware() {
     local options=()
     for pkg in $all; do
         if [ "$pkg" = "linux-firmware-misc" ]; then
-            options+=("$pkg" "$T_FW_ALWAYS" on)
+            options+=("$pkg" "$T_FW_ALWAYS" off)
         elif fw_pkg_needed "$pkg" "$hw" "$cpu"; then
-            options+=("$pkg" "$T_FW_DETECTED" on)
+            options+=("$pkg" "$T_FW_DETECTED" off)
         else
-            options+=("$pkg" "" off)
+            options+=("$pkg" "" on)
         fi
     done
 
@@ -1782,7 +1782,7 @@ pkg_firmware() {
 
     local keep="" remove="" list=""
     for pkg in $all; do
-        if echo " $sel " | grep -q " $pkg "; then
+        if ! echo " $sel " | grep -q " $pkg "; then
             keep="$keep $pkg"
         elif chroot /mnt dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q "ok installed"; then
             remove="$remove ${pkg}-"
