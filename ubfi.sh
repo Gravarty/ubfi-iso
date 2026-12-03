@@ -11,7 +11,7 @@
 # ## Sonst erkennt der eingebaute Updater keine neue       ##
 # ## Version. Format: Punktzahl, in doppelten "".          ##
 # ##########################################################
-ubfiversion="0.11"
+ubfiversion="0.13"
 
 apptitle="Ubuntu Fast Install (ubfi)"
 MOUNTPOINT="/mnt"
@@ -252,6 +252,23 @@ Fortfahren?"
         T_UPDATE_AVAIL="Neue Version %s verfügbar (lokal %s).\nJetzt aktualisieren?"
         T_UPDATE_OK="Aktualisiert. ubfi startet neu."
         T_UPDATE_FAIL="Update fehlgeschlagen."
+        T_FW="Firmware"
+        T_FW_DESC="Nicht benötigte Firmware entfernen"
+        T_FW_TITLE="Firmware (Hardware-Erkennung)"
+        T_FW_TEXT="Markiert = behalten. Vorauswahl per Hardware-Erkennung.\nNur für Geräte, deren Hardware sich nicht ändert!"
+        T_FW_DETECTED="erkannt"
+        T_FW_ALWAYS="immer behalten"
+        T_FW_CONFIRM="Folgende Firmware-Pakete werden entfernt:\n\n%s\nFortfahren?"
+        T_FW_NOTHING="Keine Firmware zu entfernen."
+        T_FW_DONE="Firmware angepasst."
+        T_FW_MENU_DESC="Firmware, Kernel Cleanup"
+        T_FW_HW="Hardware-Firmware"
+        T_KC="Kernel Cleanup"
+        T_KC_DESC="Nur neuesten Kernel behalten"
+        T_KC_STATE_ON="Kernel Cleanup ist aktiv.\n\nDeaktivieren?"
+        T_KC_CONFIRM="Kernel Cleanup aktivieren?\n\nNach jedem Booten in den neuesten Kernel werden alle älteren Kernel (Image, Module, Header) automatisch entfernt.\nBootet ein älterer Kernel, wird nichts entfernt."
+        T_KC_ENABLED="Kernel Cleanup aktiviert."
+        T_KC_DISABLED="Kernel Cleanup deaktiviert."
     else
         T_MAINMENU="Main Menu"
         T_LANGUAGE="Language"
@@ -469,6 +486,23 @@ Continue?"
         T_UPDATE_AVAIL="New version %s available (local %s).\nUpdate now?"
         T_UPDATE_OK="Updated. ubfi is restarting."
         T_UPDATE_FAIL="Update failed."
+        T_FW="Firmware"
+        T_FW_DESC="Remove unneeded firmware"
+        T_FW_TITLE="Firmware (hardware detection)"
+        T_FW_TEXT="Checked = keep. Preselected by hardware detection.\nOnly for machines whose hardware never changes!"
+        T_FW_DETECTED="detected"
+        T_FW_ALWAYS="always keep"
+        T_FW_CONFIRM="The following firmware packages will be removed:\n\n%s\nContinue?"
+        T_FW_NOTHING="No firmware to remove."
+        T_FW_DONE="Firmware adjusted."
+        T_FW_MENU_DESC="Firmware, kernel cleanup"
+        T_FW_HW="Hardware firmware"
+        T_KC="Kernel Cleanup"
+        T_KC_DESC="Keep only the newest kernel"
+        T_KC_STATE_ON="Kernel cleanup is active.\n\nDisable it?"
+        T_KC_CONFIRM="Enable kernel cleanup?\n\nAfter every boot into the newest kernel, all older kernels (image, modules, headers) are removed automatically.\nIf an older kernel is booted, nothing is removed."
+        T_KC_ENABLED="Kernel cleanup enabled."
+        T_KC_DISABLED="Kernel cleanup disabled."
     fi
 }
 
@@ -1347,6 +1381,7 @@ configmenu() {
         options+=("$T_BOOTLOADER"     "$T_BOOTLOADER_DESC")
         options+=("$T_PKG_BOOTSCREEN" "$T_PKG_BOOTSCREEN_DESC")
         options+=("$T_PKG_I386"       "$T_PKG_I386_DESC")
+        options+=("$T_FW"             "$T_FW_MENU_DESC")
 
         local sel
         sel=$(dialog --backtitle "$apptitle" --title "$T_CONFIG_TITLE" \
@@ -1363,6 +1398,7 @@ configmenu() {
             "$T_BOOTLOADER")     configmenu_nextitem="$T_BOOTLOADER"; bootloadermenu; nextitem="$configmenu_nextitem";;
             "$T_PKG_BOOTSCREEN") pkg_bootscreen;   nextitem="$T_PKG_I386";;
             "$T_PKG_I386")       pkg_i386;         nextitem="$T_PKG_I386";;
+            "$T_FW")             firmwaremenu;     nextitem="$T_FW";;
         esac
     done
 }
@@ -1671,6 +1707,185 @@ pkg_i386() {
     chroot /mnt apt update
     echo "==> 32-Bit Support aktiviert!"
     pressanykey
+}
+
+# --------------------------------------------------------
+# Firmware: Hardware-Erkennung, nicht benötigte linux-firmware-* entfernen
+# (ab dem Firmware-Split: noble-updates, resolute, stonking ...)
+# --------------------------------------------------------
+
+# Liefert Zeilen "pci <vendor> <class>" bzw. "usb <vendor> -" aus sysfs
+fw_hw_ids() {
+    local d
+    for d in /sys/bus/pci/devices/*; do
+        [ -r "$d/vendor" ] || continue
+        echo "pci $(cut -c3- "$d/vendor") $(cut -c3-6 "$d/class")"
+    done
+    for d in /sys/bus/usb/devices/*; do
+        [ -r "$d/idVendor" ] && echo "usb $(cat "$d/idVendor") -"
+    done
+}
+
+# 0 = Paket wird für die erkannte Hardware benötigt
+# Zuordnung nach Paketinhalt (resolute 20260319), PCI-Klasse 03xx = Grafik, 02xx = Netzwerk
+fw_pkg_needed() {
+    local pkg="$1" hw="$2" cpu="$3"
+    case "$pkg" in
+        linux-firmware-amd-graphics)      grep -qE '^pci 1002 03' <<<"$hw";;
+        linux-firmware-amd-misc)          [ "$cpu" = "AuthenticAMD" ];;
+        linux-firmware-intel-graphics)    grep -qE '^pci 8086 03' <<<"$hw";;
+        linux-firmware-intel-wireless)    grep -qE '^pci 8086 0280|^usb 8087 ' <<<"$hw";;
+        linux-firmware-intel-misc)        [ "$cpu" = "GenuineIntel" ] || grep -qE '^pci 8086 ' <<<"$hw";;
+        linux-firmware-nvidia-graphics)   grep -qE '^pci 10de 03' <<<"$hw";;
+        linux-firmware-broadcom-wireless) grep -qE '^pci 14e4 |^usb (0a5c|04b4) ' <<<"$hw";;
+        linux-firmware-realtek)           grep -qE '^pci 10ec |^usb 0bda ' <<<"$hw";;
+        linux-firmware-mediatek)          grep -qE '^pci (14c3|1814) |^usb (0e8d|148f) ' <<<"$hw";;
+        linux-firmware-marvell-wireless)  grep -qE '^pci (11ab|1b4b) 02|^usb 1286 ' <<<"$hw";;
+        linux-firmware-marvell-prestera)  grep -qE '^pci 11ab 02' <<<"$hw";;
+        linux-firmware-qualcomm-wireless) grep -qE '^pci (168c|17cb) |^usb (0cf3|05c6) ' <<<"$hw";;
+        linux-firmware-qualcomm-graphics) grep -qE '^pci 17cb 03' <<<"$hw";;
+        linux-firmware-qualcomm-misc)     grep -qE '^pci 17cb ' <<<"$hw";;
+        linux-firmware-mellanox-spectrum) grep -qE '^pci 15b3 ' <<<"$hw";;
+        linux-firmware-netronome)         grep -qE '^pci 19ee ' <<<"$hw";;
+        linux-firmware-qlogic)            grep -qE '^pci (1077|4040) ' <<<"$hw";;
+        *)                                return 0;;
+    esac
+}
+
+pkg_firmware() {
+    local hw cpu pkg
+    hw=$(fw_hw_ids)
+    cpu=$(awk -F': ' '/^vendor_id/{print $2; exit}' /proc/cpuinfo)
+
+    local all
+    all=$(chroot /mnt apt-cache pkgnames linux-firmware- 2>/dev/null \
+        | grep -vE '^linux-firmware-minimal$' | sort)
+    [ -z "$all" ] && return
+
+    local options=()
+    for pkg in $all; do
+        if [ "$pkg" = "linux-firmware-misc" ]; then
+            options+=("$pkg" "$T_FW_ALWAYS" on)
+        elif fw_pkg_needed "$pkg" "$hw" "$cpu"; then
+            options+=("$pkg" "$T_FW_DETECTED" on)
+        else
+            options+=("$pkg" "" off)
+        fi
+    done
+
+    local sel
+    sel=$(dialog --backtitle "$apptitle" --title "$T_FW_TITLE" \
+        --cancel-button "$T_BACK" \
+        --checklist "$T_FW_TEXT" 0 0 0 "${options[@]}" 3>&1 1>&2 2>&3)
+    [ "$?" != "0" ] && return
+    sel=$(echo "$sel" | tr -d '"')
+
+    local keep="" remove="" list=""
+    for pkg in $all; do
+        if echo " $sel " | grep -q " $pkg "; then
+            keep="$keep $pkg"
+        elif chroot /mnt dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q "ok installed"; then
+            remove="$remove ${pkg}-"
+            list="${list}${pkg}"$'\n'
+        fi
+    done
+
+    if [ -z "$remove" ]; then
+        dialog --backtitle "$apptitle" --title "$T_FW_TITLE" --msgbox "$T_FW_NOTHING" 0 0
+        return
+    fi
+
+    dialog --backtitle "$apptitle" --title "$T_FW_TITLE" \
+        --defaultno --yesno "$(printf "$T_FW_CONFIRM" "$list")" 0 0
+    [ "$?" != "0" ] && return
+
+    clear
+    # linux-firmware-minimal ersetzt das Metapaket (Provides: linux-firmware), Kernel bleibt
+    echo "==> apt install linux-firmware-minimal${keep} (${remove# })"
+    chroot /mnt apt-get install -y --no-install-recommends linux-firmware-minimal $keep $remove
+    echo "==> Regeneriere initramfs..."
+    chroot /mnt update-initramfs -u -k all
+    echo ""
+    echo "$T_FW_DONE"
+    pressanykey
+}
+
+firmwaremenu() {
+    local nextitem=""
+    while true; do
+        local options=()
+        pkg_available linux-firmware-minimal && options+=("$T_FW_HW" "$T_FW_DESC")
+        options+=("$T_KC" "$T_KC_DESC")
+
+        local sel
+        sel=$(dialog --backtitle "$apptitle" --title "$T_FW" \
+            --cancel-button "$T_BACK" \
+            --default-item "$nextitem" \
+            --menu "" 0 0 0 "${options[@]}" 3>&1 1>&2 2>&3)
+        [ "$?" != "0" ] && return
+
+        case $sel in
+            "$T_FW_HW") pkg_firmware;   nextitem="$T_KC";;
+            "$T_KC")    kernel_cleanup; nextitem="$T_KC";;
+        esac
+    done
+}
+
+# Kernel Cleanup: systemd-Dienst im Zielsystem, der beim Booten alle Kernel
+# außer dem neuesten entfernt - aber nur, wenn gerade der neueste läuft.
+kernel_cleanup() {
+    local unit="/mnt/etc/systemd/system/ubfi-kernel-cleanup.service"
+    local script="/mnt/usr/local/sbin/ubfi-kernel-cleanup"
+
+    if [ -f "$unit" ]; then
+        dialog --backtitle "$apptitle" --title "$T_KC" \
+            --defaultno --yesno "$T_KC_STATE_ON" 0 0
+        [ "$?" != "0" ] && return
+        chroot /mnt systemctl disable ubfi-kernel-cleanup.service 2>/dev/null
+        rm -f "$unit" "$script"
+        dialog --backtitle "$apptitle" --title "$T_KC" --msgbox "$T_KC_DISABLED" 0 0
+        return
+    fi
+
+    dialog --backtitle "$apptitle" --title "$T_KC" --yesno "$T_KC_CONFIRM" 0 0
+    [ "$?" != "0" ] && return
+
+    mkdir -p /mnt/usr/local/sbin
+    cat > "$script" <<'KCEOF'
+#!/bin/bash
+# ubfi Kernel Cleanup - behält nur den neuesten installierten Kernel
+running=$(uname -r)
+newest=$(ls /boot/vmlinuz-* 2>/dev/null | sed 's|^/boot/vmlinuz-||' | sort -V | tail -n1)
+[ -z "$newest" ] && exit 0
+# Nur aufräumen, wenn der neueste Kernel läuft (Fallback-Boot bleibt unangetastet)
+[ "$running" != "$newest" ] && exit 0
+keep=$(echo "$newest" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+')
+[ -z "$keep" ] && exit 0
+old=$(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'linux-*' 2>/dev/null \
+    | awk '$1 == "ii" || $1 == "rc" {print $2}' \
+    | grep -E -- '-[0-9]+\.[0-9]+\.[0-9]+-[0-9]+(-|$)' \
+    | grep -vE -- "-${keep//./\\.}(-|$)")
+[ -z "$old" ] && exit 0
+echo "ubfi-kernel-cleanup: behalte ${keep}, entferne:" $old
+DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 purge -y $old
+KCEOF
+    chmod 755 "$script"
+
+    cat > "$unit" <<'KCEOF'
+[Unit]
+Description=ubfi Kernel Cleanup (nur neuesten Kernel behalten)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ubfi-kernel-cleanup
+
+[Install]
+WantedBy=multi-user.target
+KCEOF
+
+    chroot /mnt systemctl enable ubfi-kernel-cleanup.service
+    dialog --backtitle "$apptitle" --title "$T_KC" --msgbox "$T_KC_ENABLED" 0 0
 }
 
 pkg_bootscreen() {
