@@ -11,10 +11,12 @@
 # ## Sonst erkennt der eingebaute Updater keine neue       ##
 # ## Version. Format: Punktzahl, in doppelten "".          ##
 # ##########################################################
-ubfiversion="0.10"
+ubfiversion="0.11"
 
 apptitle="Ubuntu Fast Install (ubfi)"
 MOUNTPOINT="/mnt"
+# Releases, die auf old-releases.ubuntu.com liegen (ESM-LTS wie trusty/xenial/bionic bleiben auf archive)
+EOL_RELEASES="utopic vivid wily yakkety zesty artful cosmic disco eoan groovy hirsute impish kinetic lunar mantic oracular"
 LANG_SEL="en"
 # --------------------------------------------------------
 # Sprachauswahl / Language Selection
@@ -231,6 +233,25 @@ Fortfahren?"
         T_BACKUP_NO_SRC="Bitte zuerst die zu sichernde Festplatte auswählen (nicht dieselbe wie Ziel)."
         T_BACKUP_COMPRESS="Backup komprimieren (gzip)?"
         T_BACKUP_COMPRESS_TITLE="Komprimierung"
+        T_INSTALL="Installieren"
+        T_INSTALL_DESC="Debootstrap + Basispakete"
+        T_FINISHING="Abschluss"
+        T_FINISHING_DESC="Benutzer, Root-PW, NetworkManager"
+        T_FINISHING_TITLE="Abschluss"
+        T_UBFI_RESTART="Ubfi Neustart"
+        T_UBFI_RESTART_DESC="Ubfi neu starten"
+        T_EFI_SIZE_INVALID="Ungültige EFI-Größe: '%s'\nBitte Format wie '512MiB' oder '1GiB' verwenden."
+        T_SWAP_ASK="Swap-Partition anlegen?\n\nRAM-Größe: %sMiB"
+        T_AND="und"
+        T_FORMAT_DONE="Formatierung abgeschlossen!"
+        T_MIRROR_FAIL="Mirror nicht erreichbar oder Release '%s' noch nicht verfügbar:\n%s\n\nBitte anderen Mirror wählen oder später erneut versuchen."
+        T_TDE_BLOAT_MSG="Unnötige TDE Pakete entfernen?"
+        T_EXTREPO_TITLE="Externe Repos"
+        T_USER_TITLE="Benutzer anlegen"
+        T_SDB_RECOMMENDED="Empfohlen für EFI"
+        T_UPDATE_AVAIL="Neue Version %s verfügbar (lokal %s).\nJetzt aktualisieren?"
+        T_UPDATE_OK="Aktualisiert. ubfi startet neu."
+        T_UPDATE_FAIL="Update fehlgeschlagen."
     else
         T_MAINMENU="Main Menu"
         T_LANGUAGE="Language"
@@ -429,6 +450,25 @@ Continue?"
         T_BACKUP_NO_SRC="Please select the disk to back up first (must differ from destination)."
         T_BACKUP_COMPRESS="Compress backup (gzip)?"
         T_BACKUP_COMPRESS_TITLE="Compression"
+        T_INSTALL="Install"
+        T_INSTALL_DESC="Debootstrap + base packages"
+        T_FINISHING="Finishing"
+        T_FINISHING_DESC="User, root password, NetworkManager"
+        T_FINISHING_TITLE="Finishing Touches"
+        T_UBFI_RESTART="Restart ubfi"
+        T_UBFI_RESTART_DESC="Restart ubfi"
+        T_EFI_SIZE_INVALID="Invalid EFI size: '%s'\nPlease use a format like '512MiB' or '1GiB'."
+        T_SWAP_ASK="Create swap partition?\n\nRAM size: %sMiB"
+        T_AND="and"
+        T_FORMAT_DONE="Formatting complete!"
+        T_MIRROR_FAIL="Mirror unreachable or release '%s' not available yet:\n%s\n\nPlease choose another mirror or try again later."
+        T_TDE_BLOAT_MSG="Remove unnecessary TDE packages?"
+        T_EXTREPO_TITLE="External repos"
+        T_USER_TITLE="Create user"
+        T_SDB_RECOMMENDED="Recommended for EFI"
+        T_UPDATE_AVAIL="New version %s available (local %s).\nUpdate now?"
+        T_UPDATE_OK="Updated. ubfi is restarting."
+        T_UPDATE_FAIL="Update failed."
     fi
 }
 
@@ -539,16 +579,16 @@ mainmenu() {
         local options=()
         options+=("$T_LANGUAGE"  "$T_LANGUAGE_DESC")
         options+=("$T_DISK"      "$T_DISK_DESC")
-        options+=("Install"      "Debootstrap + Basispakete")
+        options+=("$T_INSTALL"   "$T_INSTALL_DESC")
         options+=("$T_CONFIG"    "$T_CONFIG_DESC")
         options+=("Software"     "$T_SOFTWARE_DESC")
-        options+=("Finishing"    "Benutzer, Root-PW, NetworkManager")
+        options+=("$T_FINISHING" "$T_FINISHING_DESC")
         options+=("$T_SHELL"     "$T_SHELL_DESC")
         options+=("$T_REMOUNT"   "$T_REMOUNT_DESC")
         options+=("$T_BACKUP"    "$T_BACKUP_DESC")
         options+=("$T_RESCUE_SHELL" "$T_RESCUE_SHELL_DESC")
         options+=("$T_REBOOT"    "")
-        options+=("Ubfi Neustart" "Ubfi neu starten")
+        options+=("$T_UBFI_RESTART" "$T_UBFI_RESTART_DESC")
 
         local sel
         sel=$(dialog --backtitle "$apptitle" --title "$T_MAINMENU" \
@@ -559,17 +599,17 @@ mainmenu() {
 
         case $sel in
             "$T_LANGUAGE") select_language; set_language; nextitem="$T_DISK";;
-            "$T_DISK")     diskmenu;        nextitem="Install";;
-            "Install")     debootstrapmenu; nextitem="$T_CONFIG";;
+            "$T_DISK")     diskmenu;        nextitem="$T_INSTALL";;
+            "$T_INSTALL")  debootstrapmenu; nextitem="$T_CONFIG";;
             "$T_CONFIG")   configmenu;      nextitem="Software";;
-            "Software")    softwaremenu;    nextitem="Finishing";;
-            "Finishing")   finishingmenu;   nextitem="$T_SHELL";;
+            "Software")    softwaremenu;    nextitem="$T_FINISHING";;
+            "$T_FINISHING") finishingmenu;  nextitem="$T_SHELL";;
             "$T_SHELL")    clear; chroot /mnt /usr/bin/env LANG="${locale_val}.UTF-8" LANGUAGE="${locale_val%%_*}:en" /bin/bash;;
             "$T_REMOUNT")  remountmenu;;
             "$T_BACKUP")   backupmenu;;
             "$T_RESCUE_SHELL") clear; echo "==> $T_RESCUE_SHELL - kein Mount/Format erforderlich."; echo "==> 'exit' beendet die Shell und kehrt ins Menü zurück."; echo ""; bash; nextitem="$T_RESCUE_SHELL";;
             "$T_REBOOT")   rebootmenu;;
-            "Ubfi Neustart") clear; chroot_cleanup 2>/dev/null; exec "$0";;
+            "$T_UBFI_RESTART") clear; chroot_cleanup 2>/dev/null; exec "$0";;
         esac
     done
 }
@@ -694,23 +734,23 @@ part_auto_efi() {
             --inputbox "$T_EFI_SIZE" 0 0 "512MiB" 3>&1 1>&2 2>&3)
         [ "$?" != "0" ] && return
         # Validierung: muss Zahl + Einheit sein (z.B. 512MiB, 1GiB, 256MB)
-        if echo "$efi_size" | grep -qE '^[0-9]+(\.[0-9]+)?(MiB|GiB|MB|GB|MiB)$'; then
+        if echo "$efi_size" | grep -qE '^[0-9]+(\.[0-9]+)?(MiB|GiB|MB|GB)$'; then
             break
         else
             dialog --backtitle "$apptitle" --title "$T_WARNING" \
-                --msgbox "Ungültige EFI-Größe: '${efi_size}'\nBitte Format wie '512MiB' oder '1GiB' verwenden." 0 0
+                --msgbox "$(printf "$T_EFI_SIZE_INVALID" "$efi_size")" 0 0
         fi
     done
 
     # Swap fragen
     local swap_size_mib=0
     dialog --backtitle "$apptitle" --title "Swap" \
-        --yesno "Swap-Partition anlegen?\n\nRAM-Größe: $(( $(grep MemTotal /proc/meminfo | awk '{print $2}') / 1024 ))MiB" 0 0
+        --yesno "$(printf "$T_SWAP_ASK" "$(( $(grep MemTotal /proc/meminfo | awk '{print $2}') / 1024 ))")" 0 0
     [ "$?" = "0" ] && swap_size_mib=$(( $(grep MemTotal /proc/meminfo | awk '{print $2}') / 1024 ))
 
     dialog --backtitle "$apptitle" --title "$T_PART_TITLE" \
         --defaultno --yesno \
-        "ACHTUNG: Alle Daten auf ${disk}$([ -n "$homedisk" ] && echo " und $homedisk") werden gelöscht!\n\nFortfahren?" 0 0
+        "$(printf "$T_DATA_LOST" "${disk}$([ -n "$homedisk" ] && echo " $T_AND $homedisk")")" 0 0
     [ "$?" != "0" ] && return
 
     clear
@@ -815,12 +855,12 @@ part_auto_bios() {
     # Swap fragen (vor dem Wipe)
     local swap_size_mib=0
     dialog --backtitle "$apptitle" --title "Swap" \
-        --yesno "Swap-Partition anlegen?\n\nRAM-Größe: $(( $(grep MemTotal /proc/meminfo | awk '{print $2}') / 1024 ))MiB" 0 0
+        --yesno "$(printf "$T_SWAP_ASK" "$(( $(grep MemTotal /proc/meminfo | awk '{print $2}') / 1024 ))")" 0 0
     [ "$?" = "0" ] && swap_size_mib=$(( $(grep MemTotal /proc/meminfo | awk '{print $2}') / 1024 ))
 
     dialog --backtitle "$apptitle" --title "$T_PART_TITLE" \
         --defaultno --yesno \
-        "$(printf "$T_DATA_LOST" "${disk}$([ -n "$homedisk" ] && echo " und $homedisk")")" 0 0
+        "$(printf "$T_DATA_LOST" "${disk}$([ -n "$homedisk" ] && echo " $T_AND $homedisk")")" 0 0
     [ "$?" != "0" ] && return
 
     clear
@@ -955,7 +995,7 @@ formatmenu() {
 
     [ -z "$efi_part" ] && [ -z "$root_part" ] && [ -z "$home_part" ] && return
 
-    local msg="Folgende Partitionen werden formatiert:\n\n"
+    local msg="${T_FORMAT_CONFIRM}\n\n"
     [ -n "$efi_part" ]  && msg+="EFI:  ${efi_part} -> fat32\n"
     [ -n "$root_part" ] && msg+="Root: ${root_part} -> ${root_fs}\n"
     [ -n "$home_part" ] && msg+="Home: ${home_part} -> ${home_fs}\n"
@@ -1000,7 +1040,7 @@ formatmenu() {
     fi
 
     echo ""
-    echo "Formatierung abgeschlossen!"
+    echo "$T_FORMAT_DONE"
     pressanykey
 }
 
@@ -1117,9 +1157,9 @@ debootstrapmenu() {
     local options=()
     options+=("stonking"  "Ubuntu 26.10")
     options+=("resolute"  "Ubuntu 26.04 LTS")
-    options+=("questing"  "Ubuntu 25.10")
-    options+=("plucky"    "Ubuntu 25.04")
-    options+=("oracular"  "Ubuntu 24.10")
+    options+=("questing"  "Ubuntu 25.10 (EOL)")
+    options+=("plucky"    "Ubuntu 25.04 (EOL)")
+    options+=("oracular"  "Ubuntu 24.10 (EOL)")
     options+=("noble"     "Ubuntu 24.04 LTS")
     options+=("mantic"    "Ubuntu 23.10 (EOL)")
     options+=("lunar"     "Ubuntu 23.04 (EOL)")
@@ -1176,10 +1216,9 @@ debootstrapmenu() {
     [ "$?" != "0" ] && return
 
     # EOL-Releases auf old-releases.ubuntu.com umleiten falls nötig
-    local eol_releases="trusty utopic vivid wily xenial yakkety zesty artful bionic cosmic disco eoan groovy hirsute impish kinetic lunar mantic"
     local use_mirror="$mirror"
     UBUNTU_MIRROR="$mirror"
-    for eol in $eol_releases; do
+    for eol in $EOL_RELEASES; do
         if [ "$release" = "$eol" ] && echo "$mirror" | grep -q "archive.ubuntu.com"; then
             use_mirror="http://old-releases.ubuntu.com/ubuntu"
             UBUNTU_MIRROR="$use_mirror"
@@ -1192,7 +1231,7 @@ debootstrapmenu() {
     echo "==> Prüfe Mirror-Erreichbarkeit für ${release}..."
     if ! curl -sf --max-time 10 "${use_mirror}/dists/${release}/Release" -o /dev/null; then
         dialog --backtitle "$apptitle" --title "$T_WARNING" \
-            --msgbox "Mirror nicht erreichbar oder Release '${release}' noch nicht verfügbar:\n${use_mirror}\n\nBitte anderen Mirror wählen oder später erneut versuchen." 0 0
+            --msgbox "$(printf "$T_MIRROR_FAIL" "$release" "$use_mirror")" 0 0
         return
     fi
     echo "==> Mirror OK, starte debootstrap..."
@@ -1224,7 +1263,7 @@ fstabmenu() {
     [ -n "$home_part" ] && uuid_home=$(blkid -s UUID -o value "$home_part" 2>/dev/null)
     [ -n "$swap_part" ] && uuid_swap=$(blkid -s UUID -o value "$swap_part" 2>/dev/null)
 
-    local msg="fstab wird erstellt mit:\n\n"
+    local msg="${T_FSTAB_CONFIRM}\n\n"
     msg+="Root UUID: ${uuid_root}\n"
     msg+="EFI  UUID: ${uuid_efi}\n"
     [ -n "$uuid_home" ] && msg+="Home UUID: ${uuid_home}\n"
@@ -1337,7 +1376,7 @@ finishingmenu() {
         options+=("$T_NM"     "$T_NM_DESC")
 
         local sel
-        sel=$(dialog --backtitle "$apptitle" --title "Finishing Touches" \
+        sel=$(dialog --backtitle "$apptitle" --title "$T_FINISHING_TITLE" \
             --cancel-button "$T_BACK" \
             --default-item "$nextitem" \
             --menu "" 0 0 0 "${options[@]}" 3>&1 1>&2 2>&3)
@@ -1474,17 +1513,16 @@ config_timezone() {
 
     chroot /mnt ln -sf "/usr/share/zoneinfo/${timezone_val}" /etc/localtime
     echo "$timezone_val" > /mnt/etc/timezone
-    dialog --backtitle "$apptitle" --title "Zeitzone" \
+    dialog --backtitle "$apptitle" --title "$T_TIMEZONE" \
         --msgbox "$(printf "$T_TIMEZONE_SET" "$timezone_val")" 0 0
 }
 
 config_aptsources() {
-    local release="${UBUNTU_RELEASE:-questing}"
+    local release="${UBUNTU_RELEASE:-resolute}"
     local mirror="${UBUNTU_MIRROR:-http://archive.ubuntu.com/ubuntu}"
-    local eol_releases="trusty utopic vivid wily xenial yakkety zesty artful bionic cosmic disco eoan groovy hirsute impish kinetic lunar mantic"
     local use_mirror="$mirror"
     local security_mirror="http://security.ubuntu.com/ubuntu"
-    for eol in $eol_releases; do
+    for eol in $EOL_RELEASES; do
         if [ "$release" = "$eol" ]; then
             use_mirror="http://old-releases.ubuntu.com/ubuntu"
             security_mirror="http://old-releases.ubuntu.com/ubuntu"
@@ -1520,7 +1558,14 @@ pkg_base() {
     pressanykey
 }
 
+# Prüft, ob ein Paket im Ziel-System verfügbar ist
+pkg_available() {
+    chroot /mnt apt-cache show "$1" >/dev/null 2>&1
+}
+
 pkg_desktop() {
+    local vaapi=""
+    pkg_available gstreamer1.0-vaapi && vaapi="gstreamer1.0-vaapi"
     local options=()
     options+=("kde-plasma-desktop" "KDE Plasma (minimal, kein Bloat)")
     options+=("gnome-shell"        "GNOME (minimal, kein Bloat)")
@@ -1536,9 +1581,8 @@ pkg_desktop() {
 
     if [ "$sel" = "gnome-shell" ]; then
         local lang_code="${locale_val%%_*}"
-        local gnome_pkgs="gnome-shell gnome-session gdm3 gnome-terminal nautilus gnome-text-editor file-roller gnome-calculator gnome-disk-utility gnome-screenshot eog gnome-tweaks gnome-shell-extension-manager fonts-noto gstreamer1.0-plugins-good gstreamer1.0-plugins-base gstreamer1.0-alsa gstreamer1.0-pulseaudio gstreamer1.0-libav gnome-system-monitor language-pack-gnome-${lang_code} language-pack-gnome-${lang_code}-base cifs-utils"
+        local gnome_pkgs="gnome-shell gnome-session gdm3 gnome-terminal nautilus gnome-text-editor file-roller gnome-calculator gnome-disk-utility gnome-screenshot eog gnome-tweaks gnome-shell-extension-manager fonts-noto gstreamer1.0-plugins-good gstreamer1.0-plugins-base gstreamer1.0-alsa gstreamer1.0-pulseaudio gstreamer1.0-libav gnome-system-monitor language-pack-gnome-${lang_code} language-pack-gnome-${lang_code}-base cifs-utils ${vaapi}"
         local gnome_bloat="yelp* yaru-theme-gnome-shell"
-        [ "${UBUNTU_RELEASE}" != "stonking" ] && gnome_pkgs="$gnome_pkgs gstreamer1.0-vaapi"
         if ! chroot /mnt apt install -y $gnome_pkgs; then
             pressanykey
             return
@@ -1574,7 +1618,7 @@ pkg_desktop() {
             echo "==> Fertig!"
         fi
     elif [ "$sel" = "mate-desktop" ]; then
-        local mate_pkgs="mate-session-manager mate-utils engrampa pluma mate-terminal mate-calc mate-system-monitor mate-control-center mate-themes mate-media mate-power-manager pipewire-pulse mate-tweak debian-mate-default-settings fonts-noto xdg-desktop-portal-gtk gstreamer1.0-plugins-good gstreamer1.0-plugins-base gstreamer1.0-alsa gstreamer1.0-pulseaudio gstreamer1.0-libav gstreamer1.0-vaapi slick-greeter cifs-utils"
+        local mate_pkgs="mate-session-manager mate-utils engrampa pluma mate-terminal mate-calc mate-system-monitor mate-control-center mate-themes mate-media mate-power-manager pipewire-pulse mate-tweak debian-mate-default-settings fonts-noto xdg-desktop-portal-gtk gstreamer1.0-plugins-good gstreamer1.0-plugins-base gstreamer1.0-alsa gstreamer1.0-pulseaudio gstreamer1.0-libav ${vaapi} slick-greeter cifs-utils"
         chroot /mnt apt install -y --no-install-recommends mate-panel
         chroot /mnt apt install -y $mate_pkgs
         # slick-greeter als Standard-Greeter setzen
@@ -1597,7 +1641,7 @@ EOF
 
         chroot /mnt apt update
         echo "==> Installiere TDE Trinity Desktop..."
-        chroot /mnt apt install -y tdebase-trinity gtk-qt-engine-trinity gtk3-tqt-engine-trinity gstreamer1.0-plugins-good gstreamer1.0-plugins-base gstreamer1.0-alsa gstreamer1.0-pulseaudio gstreamer1.0-libav gstreamer1.0-vaapi pipewire-pulse kmix-trinity kcalc-trinity ark-trinity kolourpaint-trinity kgtk-qt3-trinity cifs-utils
+        chroot /mnt apt install -y tdebase-trinity gtk-qt-engine-trinity gtk3-tqt-engine-trinity gstreamer1.0-plugins-good gstreamer1.0-plugins-base gstreamer1.0-alsa gstreamer1.0-pulseaudio gstreamer1.0-libav ${vaapi} pipewire-pulse kmix-trinity kcalc-trinity ark-trinity kolourpaint-trinity kgtk-qt3-trinity cifs-utils
         chroot /mnt apt install -y --no-install-recommends gwenview-trinity gwenview-i18n-trinity
 
         if [ -n "$tde_lang" ] && [ "$tde_lang" != "en" ]; then
@@ -1608,7 +1652,7 @@ EOF
 
         local tde_bloat="alacritty kregexpeditor-trinity"
         dialog --backtitle "$apptitle" --title "TDE Bloat" \
-            --yesno "Unnötige TDE Pakete entfernen?\n\n${tde_bloat}" 0 0
+            --yesno "$T_TDE_BLOAT_MSG\n\n${tde_bloat}" 0 0
         if [ "$?" = "0" ]; then
             clear
             chroot /mnt apt purge -y --ignore-missing $tde_bloat
@@ -1767,7 +1811,7 @@ EOF
         [ "$want_earth"   = "1" ] && extrepo_list="${extrepo_list}- Google Earth Pro (dl.google.com)\n"
         [ "$want_spotify" = "1" ] && extrepo_list="${extrepo_list}- Spotify (repository.spotify.com)\n"
 
-        dialog --backtitle "$apptitle" --title "Externe Repos" \
+        dialog --backtitle "$apptitle" --title "$T_EXTREPO_TITLE" \
             --yesno "$(printf "$T_EXTREPO_CONFIRM" "$extrepo_list")" 0 0
         if [ "$?" = "0" ]; then
             echo "==> Stelle sicher dass curl und wget verfügbar sind..."
@@ -1816,7 +1860,7 @@ config_rootpw() {
 
 config_user() {
     local result
-    result=$(dialog --backtitle "$apptitle" --title "Benutzer anlegen" \
+    result=$(dialog --backtitle "$apptitle" --title "$T_USER_TITLE" \
         --inputbox "$T_USER_INPUT" 0 0 "" 3>&1 1>&2 2>&3)
     [ "$?" != "0" ] && return
     [ -z "$result" ] && return
@@ -1846,7 +1890,7 @@ config_nm() {
 bootloadermenu() {
     local options=()
     if [ "${BOOT_MODE:-efi}" != "bios" ]; then
-        options+=("systemd-boot"  "Recommended for EFI / Empfohlen für EFI")
+        options+=("systemd-boot"  "$T_SDB_RECOMMENDED")
         options+=("grub-efi"     "GRUB EFI")
     else
         options+=("grub-bios"    "GRUB BIOS/MBR")
@@ -1930,7 +1974,9 @@ EOF
     pressanykey
     configmenu_nextitem="$T_PKG_BOOTSCREEN"
     return 0
-} {
+}
+
+bootloader_grub_efi() {
     clear
     echo "==> Stelle sicher dass btrfs-progs und initramfs-tools installiert sind..."
     chroot /mnt apt install -y btrfs-progs initramfs-tools
@@ -2391,10 +2437,6 @@ backup_browse_image() {
             options+=("$(basename "$f")" "$(du -h "$f" 2>/dev/null | cut -f1)")
         done < <(find "$cur" -maxdepth 1 -mindepth 1 -type f \( -name '*.img' -o -name '*.img.gz' \) 2>/dev/null | sort)
 
-        if [ "${#options[@]}" -eq 0 ] || { [ "${#options[@]}" -eq 2 ] && [ "$cur" = "$base" ] && [ -z "$(find "$cur" -maxdepth 1 -type f \( -name '*.img' -o -name '*.img.gz' \) 2>/dev/null)" ]; }; then
-            :
-        fi
-
         local sel
         sel=$(dialog --backtitle "$apptitle" --title "$T_BACKUP_SELECT_IMAGE" \
             --cancel-button "$T_BACK" \
@@ -2615,11 +2657,11 @@ do_update() {
         && bash -n "$0.new"; then
         chmod +x "$0.new"
         mv "$0.new" "$0"
-        dialog --backtitle "$apptitle" --msgbox "Aktualisiert. ubfi startet neu." 6 40
+        dialog --backtitle "$apptitle" --msgbox "$T_UPDATE_OK" 6 40
         exec "$0"
     else
         rm -f "$0.new"
-        dialog --backtitle "$apptitle" --msgbox "Update fehlgeschlagen." 6 40
+        dialog --backtitle "$apptitle" --msgbox "$T_UPDATE_FAIL" 6 40
     fi
 }
 
@@ -2631,7 +2673,7 @@ check_update() {
     [ -z "$remote" ] && return
     if [ "$remote" != "$ubfiversion" ]; then
         dialog --backtitle "$apptitle" --yesno \
-            "Neue Version $remote verfügbar (lokal $ubfiversion).\nJetzt aktualisieren?" 8 50 \
+            "$(printf "$T_UPDATE_AVAIL" "$remote" "$ubfiversion")" 8 50 \
             && do_update
     fi
 }
