@@ -11,7 +11,7 @@
 # ## Sonst erkennt der eingebaute Updater keine neue       ##
 # ## Version. Format: Punktzahl, in doppelten "".          ##
 # ##########################################################
-ubfiversion="0.14"
+ubfiversion="0.15"
 
 apptitle="Ubuntu Fast Install (ubfi)"
 MOUNTPOINT="/mnt"
@@ -120,8 +120,6 @@ Prüfe deine Internetverbindung und den Mirror."
         T_USER_DESC="adduser ..."
         T_BOOTLOADER="Bootloader"
         T_BOOTLOADER_DESC="systemd-boot / grub"
-        T_NM="NetworkManager"
-        T_NM_DESC="systemctl enable"
         T_SHELL="Shell"
         T_SHELL_DESC="Manuelle Chroot-Shell"
         T_HOSTNAME_INPUT="Rechnername:"
@@ -236,7 +234,7 @@ Fortfahren?"
         T_INSTALL="Installieren"
         T_INSTALL_DESC="Debootstrap + Basispakete"
         T_FINISHING="Abschluss"
-        T_FINISHING_DESC="Benutzer, Root-PW, NetworkManager"
+        T_FINISHING_DESC="Benutzer, Root-PW"
         T_FINISHING_TITLE="Abschluss"
         T_UBFI_RESTART="Ubfi Neustart"
         T_UBFI_RESTART_DESC="Ubfi neu starten"
@@ -354,8 +352,6 @@ Check your internet connection and mirror."
         T_USER_DESC="adduser ..."
         T_BOOTLOADER="Bootloader"
         T_BOOTLOADER_DESC="systemd-boot / grub"
-        T_NM="NetworkManager"
-        T_NM_DESC="systemctl enable"
         T_SHELL="Shell"
         T_SHELL_DESC="Manual chroot shell"
         T_HOSTNAME_INPUT="Hostname:"
@@ -470,7 +466,7 @@ Continue?"
         T_INSTALL="Install"
         T_INSTALL_DESC="Debootstrap + base packages"
         T_FINISHING="Finishing"
-        T_FINISHING_DESC="User, root password, NetworkManager"
+        T_FINISHING_DESC="User, root password"
         T_FINISHING_TITLE="Finishing Touches"
         T_UBFI_RESTART="Restart ubfi"
         T_UBFI_RESTART_DESC="Restart ubfi"
@@ -1409,7 +1405,6 @@ finishingmenu() {
         local options=()
         options+=("$T_ROOTPW" "")
         options+=("$T_USER"   "$T_USER_DESC")
-        options+=("$T_NM"     "$T_NM_DESC")
 
         local sel
         sel=$(dialog --backtitle "$apptitle" --title "$T_FINISHING_TITLE" \
@@ -1420,8 +1415,7 @@ finishingmenu() {
 
         case $sel in
             "$T_ROOTPW") config_rootpw; nextitem="$T_USER";;
-            "$T_USER")   config_user;   nextitem="$T_NM";;
-            "$T_NM")     config_nm;     nextitem="$T_NM";;
+            "$T_USER")   config_user;   nextitem="$T_USER";;
         esac
     done
 }
@@ -1591,6 +1585,7 @@ pkg_base() {
     chroot /mnt apt install -y $pkgs
     echo "==> Regeneriere initramfs..."
     chroot /mnt update-initramfs -u -k all
+    nm_setup
     pressanykey
 }
 
@@ -2086,16 +2081,15 @@ config_user() {
     pressanykey
 }
 
-config_nm() {
-    clear
+# NetworkManager im Zielsystem aktivieren (automatisch nach der Basis-Installation)
+nm_setup() {
     chroot /mnt systemctl enable NetworkManager
     # Entferne "strictly unmanaged" Konfig die debootstrap hinterlässt
     rm -f /mnt/etc/NetworkManager/conf.d/10-globally-managed-devices.conf
     # Stelle sicher dass NM alle Interfaces verwaltet
     mkdir -p /mnt/etc/NetworkManager/conf.d
     printf "[keyfile]\nunmanaged-devices=none\n" > /mnt/etc/NetworkManager/conf.d/10-managed.conf
-    echo "$T_NM_OK"
-    pressanykey
+    echo "==> $T_NM_OK"
 }
 
 # --------------------------------------------------------
