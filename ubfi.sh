@@ -11,7 +11,7 @@
 # ## Sonst erkennt der eingebaute Updater keine neue       ##
 # ## Version. Format: Punktzahl, in doppelten "".          ##
 # ##########################################################
-ubfiversion="0.16"
+ubfiversion="0.18"
 
 apptitle="Ubuntu Fast Install (ubfi)"
 MOUNTPOINT="/mnt"
@@ -1581,6 +1581,10 @@ pkg_base() {
         pkgs="$pkgs xfsprogs"
     fi
 
+    # debootstrap installiert die Release-Stände; ohne Upgrade lässt apt 3 Empfehlungen weg,
+    # die neuere Basispakete aus -updates/-security brauchen (z.B. kio-extras -> perl)
+    echo "==> Aktualisiere Basissystem..."
+    chroot /mnt apt full-upgrade -y
     echo "==> Installiere: $pkgs"
     chroot /mnt apt install -y $pkgs
     echo "==> Regeneriere initramfs..."
@@ -1589,9 +1593,12 @@ pkg_base() {
     pressanykey
 }
 
-# Prüft, ob ein Paket im Ziel-System verfügbar ist
+# Prüft, ob ein Paket im Ziel-System installierbar ist (Installationskandidat vorhanden;
+# apt-cache show liefert auch für nur noch referenzierte Pakete Erfolg)
 pkg_available() {
-    chroot /mnt apt-cache show "$1" >/dev/null 2>&1
+    local cand
+    cand=$(LC_ALL=C chroot /mnt apt-cache policy "$1" 2>/dev/null | awk '/Candidate:/ {print $2}')
+    [ -n "$cand" ] && [ "$cand" != "(none)" ]
 }
 
 pkg_desktop() {
