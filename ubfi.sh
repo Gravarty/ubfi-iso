@@ -11,7 +11,7 @@
 # ## Sonst erkennt der eingebaute Updater keine neue       ##
 # ## Version. Format: Punktzahl, in doppelten "".          ##
 # ##########################################################
-ubfiversion="0.19"
+ubfiversion="0.20"
 
 apptitle="Ubuntu Fast Install (ubfi)"
 MOUNTPOINT="/mnt"
@@ -1475,6 +1475,12 @@ config_locale() {
     local lang_code="${locale_val%%_*}"
     # Erst language-pack installieren (bringt locale-Definitionen mit)
     chroot /mnt apt install -y "language-pack-${lang_code}" "language-pack-${lang_code}-base" 2>/dev/null || true
+    # Übersetzungen für GTK- und KDE-Programme, unabhängig vom gewählten Desktop
+    local pack
+    for pack in "language-pack-gnome-${lang_code}" "language-pack-gnome-${lang_code}-base" \
+                "language-pack-kde-${lang_code}" "language-pack-kde-${lang_code}-base"; do
+        pkg_available "$pack" && chroot /mnt apt install -y "$pack"
+    done
     chroot /mnt apt install -y "manpages-${lang_code}" 2>/dev/null || true
     # Dann locale generieren
     echo "${locale_val}.UTF-8 UTF-8" >> /mnt/etc/locale.gen
