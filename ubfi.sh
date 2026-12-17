@@ -11,7 +11,7 @@
 # ## Sonst erkennt der eingebaute Updater keine neue       ##
 # ## Version. Format: Punktzahl, in doppelten "".          ##
 # ##########################################################
-ubfiversion="0.20"
+ubfiversion="0.21"
 
 apptitle="Ubuntu Fast Install (ubfi)"
 MOUNTPOINT="/mnt"
@@ -134,7 +134,7 @@ Prüfe deine Internetverbindung und den Mirror."
         T_PKG_DESKTOP_DESC="Desktop-Umgebung wählen"
         T_PKG_PROGRAMMES="Programme"
         T_SOFTWARE_DESC="Desktop, Programme, Extras"
-        T_PKG_PROGRAMMES_DESC="Firefox, Thunderbird, Chrome"
+        T_PKG_PROGRAMMES_DESC="Firefox, Thunderbird, Chromium, Chrome"
         T_PKG_EXTRAS="Extras"
         T_PKG_EXTRAS_DESC="Weitere Pakete"
         T_PKG_BOOTSCREEN="Bootscreen"
@@ -366,7 +366,7 @@ Check your internet connection and mirror."
         T_PKG_DESKTOP_DESC="Choose desktop environment"
         T_PKG_PROGRAMMES="Programs"
         T_SOFTWARE_DESC="Desktop, Programs, Extras"
-        T_PKG_PROGRAMMES_DESC="Firefox, Thunderbird, Chrome"
+        T_PKG_PROGRAMMES_DESC="Firefox, Thunderbird, Chromium, Chrome"
         T_PKG_EXTRAS="Extras"
         T_PKG_EXTRAS_DESC="Additional packages"
         T_PKG_BOOTSCREEN="Bootscreen"
@@ -1968,6 +1968,7 @@ pkg_programmes() {
     local options=()
     options+=("firefox"          "Firefox (ohne Snap, Mozilla PPA)" on)
     options+=("thunderbird"      "Thunderbird (ohne Snap, Mozilla PPA)" on)
+    options+=("chromium"         "Chromium (ohne Snap, xtradeb PPA)" off)
     options+=("google-chrome"    "Google Chrome (Google Repo)" off)
     options+=("google-earth"     "Google Earth Pro (Google Repo)" off)
 
@@ -2019,6 +2020,29 @@ EOF
                     echo "Hinweis: thunderbird-locale-${tb_lang} nicht verfügbar."
             fi
         fi
+    fi
+
+    # xtradeb PPA (Chromium); chromium-browser ist bei Ubuntu nur der Snap-Installer
+    if echo "$sel" | grep -q "chromium"; then
+        echo "==> Installiere software-properties-common..."
+        chroot /mnt apt install -y software-properties-common
+        echo "==> Füge xtradeb PPA hinzu..."
+        chroot /mnt add-apt-repository -y ppa:xtradeb/apps
+        echo "==> Setze Chromium Pin..."
+        cat > /mnt/etc/apt/preferences.d/chromium << 'EOF'
+Package: *
+Pin: release o=LP-PPA-xtradeb-apps
+Pin-Priority: 100
+
+Package: chromium*
+Pin: release o=LP-PPA-xtradeb-apps
+Pin-Priority: 1001
+
+Package: chromium-browser
+Pin: release *
+Pin-Priority: -1
+EOF
+        chroot /mnt apt install -y chromium chromium-l10n
     fi
 
     # Externe Repos (Chrome, Earth) — einmaliger Bestätigungs-Dialog
