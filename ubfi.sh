@@ -11,7 +11,7 @@
 # ## Sonst erkennt der eingebaute Updater keine neue       ##
 # ## Version. Format: Punktzahl, in doppelten "".          ##
 # ##########################################################
-ubfiversion="0.21"
+ubfiversion="0.22"
 
 apptitle="Ubuntu Fast Install (ubfi)"
 MOUNTPOINT="/mnt"
@@ -135,6 +135,7 @@ Prüfe deine Internetverbindung und den Mirror."
         T_PKG_PROGRAMMES="Programme"
         T_SOFTWARE_DESC="Desktop, Programme, Extras"
         T_PKG_PROGRAMMES_DESC="Firefox, Thunderbird, Chromium, Chrome"
+        T_FF_NOVA="Das neue Firefox-Nova-Design deaktivieren?"
         T_PKG_EXTRAS="Extras"
         T_PKG_EXTRAS_DESC="Weitere Pakete"
         T_PKG_BOOTSCREEN="Bootscreen"
@@ -367,6 +368,7 @@ Check your internet connection and mirror."
         T_PKG_PROGRAMMES="Programs"
         T_SOFTWARE_DESC="Desktop, Programs, Extras"
         T_PKG_PROGRAMMES_DESC="Firefox, Thunderbird, Chromium, Chrome"
+        T_FF_NOVA="Disable the new Firefox Nova design?"
         T_PKG_EXTRAS="Extras"
         T_PKG_EXTRAS_DESC="Additional packages"
         T_PKG_BOOTSCREEN="Bootscreen"
@@ -1999,6 +2001,23 @@ Pin: version 1:1snap*
 Pin-Priority: -1
 EOF
             chroot /mnt apt install -y firefox
+            if [ -d /mnt/usr/lib/firefox ] && dialog --backtitle "$apptitle" --yesno "$T_FF_NOVA" 0 0; then
+                clear
+                echo "==> Deaktiviere Firefox Nova (AutoConfig)..."
+                mkdir -p /mnt/usr/lib/firefox/defaults/pref
+                cat > /mnt/usr/lib/firefox/defaults/pref/autoconfig.js << 'EOF'
+//
+pref("general.config.filename", "mozilla.cfg");
+pref("general.config.obscure_value", 0);
+EOF
+                cat > /mnt/usr/lib/firefox/mozilla.cfg << 'EOF'
+//
+lockPref("browser.nova.enabled", false);
+lockPref("browser.newtabpage.activity-stream.nova.enabled", false);
+lockPref("browser.aboutaddons.novaThemesPickerEnabled", false);
+lockPref("pdfjs.enableNova", false);
+EOF
+            fi
         fi
 
         if echo "$sel" | grep -q "thunderbird"; then
